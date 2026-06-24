@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مباراة شطرنج ضد الكمبيوتر (مستوى 2100)</title>
+    
+    <!-- استدعاء مكتبات التصميم والشطرنج الخارجية -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+    <style>
+        /* الألوان الهادئة والمريحة للعين */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #262522; /* رمادي داكن مريح للعين */
+            color: #f1f1f1;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        h1 {
+            color: #81b64c; /* أخضر هادئ مريح */
+            margin-bottom: 5px;
+            font-size: 24px;
+        }
+
+        .subtitle {
+            color: #bababa;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            width: 100%;
+            max-width: 500px;
+        }
+
+        /* تعديل ألوان الرقعة لتكون هادئة */
+        #myBoard {
+            width: 100%;
+            border-radius: 6px;
+            overflow: hidden;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+        }
+
+        /* تخصيص ألوان مربعات الرقعة */
+        .white-1e1d7 {
+            background-color: #ececd7 !important; /* بيج هادئ */
+        }
+        .black-1e1d7 {
+            background-color: #739552 !important; /* أخضر شطرنجي كلاسيكي */
+        }
+
+        .status-box {
+            background-color: #312e2b;
+            padding: 15px;
+            border-radius: 8px;
+            width: 100%;
+            text-align: center;
+            box-sizing: border-box;
+            border: 1px solid #403c37;
+        }
+
+        .btn {
+            background-color: #81b64c;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s;
+            margin-top: 10px;
+            width: 100%;
+        }
+
+        .btn:hover {
+            background-color: #a3d16c;
+        }
+
+        #status {
+            font-weight: bold;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>تحدي الشطرنج الذكي</h1>
+    <div class="subtitle">أنت تلعب بالقطع البيضاء ضد كمبيوتر بمستوى محرك قوي (تقييم تقريبي 2100)</div>
+
+    <div class="container">
+        <!-- رقعة الشطرنج -->
+        <div id="myBoard"></div>
+
+        <!-- صندوق الحالة والتحكم -->
+        <div class="status-box">
+            <div id="status">دورك للعب (القطع البيضاء)..</div>
+            <button class="btn" id="restartBtn">إعادة بدء اللعبة</button>
+        </div>
+    </div>
+
+    <!-- جلب المكتبات البرمجية لإدارة اللعبة والمحرك -->
+    <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
+
+    <script>
+        // إعداد منطق اللعبة ورقعة الشطرنج
+        var board = null;
+        var game = new Chess();
+        var $status = $('#status');
+
+        // استدعاء محرك Stockfish من الويب للذكاء الاصطناعي
+        // تحديد العمق (Depth) ليعطي قوة ذكاء توازي تقريبًا 2100 Elo
+        var stockfishWorker = new Worker('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');
+
+        function onDragStart (source, piece, position, orientation) {
+            // منع اللاعب من تحريك قطع الكمبيوتر (السوداء) أو لو انتهت اللعبة
+            if (game.game_over() || piece.search(/^b/) !== -1) return false;
+        }
+
+        function makeComputerMove () {
+            if (game.game_over()) return;
+
+            $status.html('الكمبيوتر يفكر الآن...');
+
+            // إرسال الوضع الحالي للمحرك Stockfish
+            stockfishWorker.postMessage('position fen ' + game.fen());
+            
+            // تحديد عمق البحث بـ 12 خطوة للأمام لضمان مستوى تفكير حاد وقوي (حوالي 2100) بدون بطء
+            stockfishWorker.postMessage('go depth 12'); 
+
+            stockfishWorker.onmessage = function(event) {
+                if (event.data.startsWith('bestmove')) {
+                    var move = event.data.split(' ')[1];
+                    
+                    // تنفيذ نقلة الكمبيوتر
+                    game.move({
+                        from: move.substring(0, 2),
+                        to: move.substring(2, 4),
+                        promotion: move.length === 5 ? move.substring(4, 5) : undefined
+                    });
+
+                    board.position(game.fen());
+                    updateStatus();
+                }
+            };
+        }
+
+        function onDrop (source, target) {
+            // التحقق من قانونية النقلة
+            var move = game.move({
+                from: source,
+                to: target,
+                promotion: 'q' // الترقية التلقائية لوزير للتسهيل
+            });
+
+            // لو النقلة غير قانونية، ارجع القطعة مكانها
+            if (move === null) return 'snapback';
+
+            updateStatus();
+            
+            // تشغيل دور الكمبيوتر بعد ثانية صغيرة لإعطاء واقعية
+            window.setTimeout(makeComputerMove, 250);
+        }
+
+        function onSnapEnd () {
+            board.position(game.fen());
+        }
+
+        function updateStatus () {
+            var status = '';
+
+            var moveColor = 'الأبيض';
+            if (game.turn() === 'b') {
+                moveColor = 'الأسود';
+            }
+
+            if (game.in_checkmate()) {
+                status = 'كش ملك! انتهت اللعبة بفوز ' + (game.turn() === 'b' ? 'الأبيض' : 'الأسود');
+            }
+            else if (game.in_draw()) {
+                status = 'انتهت المباراة بالتعادل!';
+            }
+            else {
+                status = 'دور اللاعب: ' + (game.turn() === 'w' ? 'أنت (القطع البيضاء)' : 'الكمبيوتر');
+                if (game.in_check()) {
+                    status += ' - (الملك في حالة كش!)';
+                }
+            }
+
+            $status.html(status);
+        }
+
+        var config = {
+            draggable: true,
+            position: 'start',
+            onDragStart: onDragStart,
+            onDrop: onDrop,
+            onSnapEnd: onSnapEnd,
+            pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png'
+        };
+        
+        board = Chessboard('myBoard', config);
+        updateStatus();
+
+        // زر إعادة البدء
+        $('#restartBtn').on('click', function() {
+            game.reset();
+            board.start();
+            updateStatus();
+        });
+    </script>
+</body>
+</html>
